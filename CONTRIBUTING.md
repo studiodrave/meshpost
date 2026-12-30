@@ -1,6 +1,6 @@
-# Contributing to Traefik Mesh Companion
+# Contributing to Meshpost
 
-First off, thank you for considering contributing to Traefik Mesh Companion! It's people like you that make the open-source homelab and infrastructure community so powerful.
+First off, thank you for considering contributing to Meshpost! It's people like you that make the open-source homelab and infrastructure community so powerful.
 
 ## 🤝 How Can I Contribute?
 
@@ -31,8 +31,8 @@ To develop locally, you will need:
 
 1. Clone your fork and enable the git hooks:
    ```bash
-   git clone https://github.com/<you>/traefik-mesh-companion.git
-   cd traefik-mesh-companion
+   git clone https://github.com/<you>/meshpost.git
+   cd meshpost
    make init
    ```
 2. Download dependencies:
