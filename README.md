@@ -410,7 +410,7 @@ The same idea under different keys (`mesh.kuma.<property>` vs `mesh.gatus.<prope
 
 These follow the hierarchy (`mesh.routers.<router>.<key>` beats `mesh.<key>`) for both DNS pipelines:
 
-* `managed=false`: ignore this router for DNS: its records are never created or changed, and are kept by cleanup as long as the router is still selected for that pipeline. If a filter or `dns.internal`/`dns.external=false` drops the router, `managed` is not read, and with cleanup on its records are deleted like any other. Records are per host: if another selected router uses the same host, that router still creates and updates the record and keeps it from being cleaned up. It also gets no Uptime Kuma monitor or Gatus endpoint, unless `kuma.enable=true` or `gatus.enable=true` says otherwise. `managed=true` changes nothing.
+* `managed=false`: ignore this router for DNS: its records are never created or changed, and are kept by cleanup as long as the router is still selected for that pipeline. If a filter or `dns.internal`/`dns.external=false` drops the router, `managed` is not read, and with cleanup on its records are deleted like any other. Records are per host: if another selected router without `managed=false` uses the same host, that router still creates and updates the record and keeps it from being cleaned up. It also gets no Uptime Kuma monitor or Gatus endpoint, unless `kuma.enable=true` or `gatus.enable=true` says otherwise. `managed=true` changes nothing.
 * `dns.internal`: `true`/`false` forces the router into or out of the internal pipeline, whatever the filter says.
 * `dns.external`: the same for the external pipeline.
 
