@@ -21,6 +21,13 @@ ALLOWED = [
     "docker logs meshpost --tail 300",
     "docker inspect --format '{{json .Config.Labels}}' whoami",
     "docker compose logs meshpost",
+    "docker compose --project-name demo ps",
+    "docker compose -f stack.yaml logs --tail 100 meshpost",
+    "kubectl get deploy meshpost-secrets -o yaml",
+    "kubectl get secrets -A -o wide",
+    "kubectl -n x get secret/a -oname",
+    "kubectl logs deploy/x --tail=300 --previous | grep -i error | tail -n 20",
+    "kubectl get ingress -A | wc -l",
 ]
 BLOCKED = [
     "kubectl apply -f x.yaml",
@@ -48,6 +55,26 @@ BLOCKED = [
     "docker logs -f meshpost",
     "curl https://api.cloudflare.com/client/v4/zones",
     "cat ~/.kube/config",
+    # Found in review: each of these got through the first version of the hook.
+    "kubectl get pods x#; printf HOOK_BYPASS",
+    "kubectl get pods | sort -o out.txt",
+    "kubectl get pods | uniq - out.txt",
+    "kubectl get pods | sort --compress-program=sh",
+    "kubectl get pods | grep x /etc/passwd",
+    "kubectl --cache-dir get delete pod x",
+    "kubectl get Secret x -o yaml",
+    "kubectl get secrets.v1. x -o yaml",
+    "kubectl get pods,Secrets -o json",
+    "kubectl get -f object.yaml -o yaml",
+    "kubectl get --raw /api/v1/namespaces/default/secrets",
+    "kubectl get secrets -Aojson",
+    "kubectl get secret x --template={{.data}}",
+    "kubectl get secret x -o custom-columns=D:.data",
+    "docker compose --project-name ps up -d",
+    "docker inspect -f '{{json .Config.Labels}}' -f '{{json .Config.Env}}' meshpost",
+    "docker inspect -f '{{json .Config.Labels}}' -f'{{json .Config.Env}}' meshpost",
+    "docker --config /tmp ps",
+    "docker logs --follow meshpost",
 ]
 for cmd in ALLOWED:
     assert check(cmd) is None, f"should allow: {cmd!r}: {check(cmd)}"

@@ -2,6 +2,10 @@
 
 Other sessions and agents are left alone. A blocked command exits 2, and the reason goes back
 to the agent. Allowed: one kubectl or docker command, optionally piped into text filters.
+
+Everything is allow-listed and fails closed: a flag the hook does not know blocks the command,
+because an unknown flag may take a value and shift what kubectl or docker reads as the
+subcommand.
 """
 import json
 import shlex
@@ -9,107 +13,194 @@ import sys
 
 AGENT = "meshpost:meshpost"
 
-# Flags placed before the kubectl subcommand that take a value (`kubectl -n ns get ...`).
-KUBECTL_VALUE_FLAGS = {"-n", "--namespace", "--context", "--kubeconfig", "--cluster", "--user",
-                       "-s", "--server", "--as", "--as-group", "--request-timeout"}
-KUBECTL_READ = {"get", "describe", "logs", "api-resources", "api-versions", "version", "explain"}
-DOCKER_LABELS_FORMATS = {"{{json .Config.Labels}}", "{{.Config.Labels}}"}
-FILTERS = {"grep", "egrep", "head", "tail", "sort", "uniq", "wc", "cut", "tr"}
+
+class Blocked(Exception):
+    pass
+
+
+def parse_flags(args, value_flags, bool_flags, stop_at_positional):
+    """Splits args into flags and positionals. Flags must be listed: value flags take the next
+    token or "=value", "-xVALUE" for single-letter ones. Returns ({flag: [values]}, positionals,
+    rest), where rest starts at the first positional when stop_at_positional is set."""
+    flags, positionals = {}, []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if not a.startswith("-") or a == "-":
+            if stop_at_positional:
+                return flags, positionals, args[i:]
+            positionals.append(a)
+            i += 1
+            continue
+        name, eq, val = a.partition("=")
+        if name in value_flags:
+            if not eq:
+                if i + 1 >= len(args):
+                    raise Blocked(f"'{name}' needs a value")
+                i += 1
+                val = args[i]
+            flags.setdefault(name, []).append(val)
+        elif name in bool_flags and not eq:
+            flags.setdefault(name, []).append("")
+        elif len(name) > 2 and not name.startswith("--") and name[:2] in value_flags:
+            flags.setdefault(name[:2], []).append(a[2:])  # -oyaml, -n300
+        else:
+            raise Blocked(f"unknown flag '{a}'")
+        i += 1
+    return flags, positionals, []
+
+
+# --- pipeline -------------------------------------------------------------------------------
+
+# Filters that read stdin and write stdout only: none of these options writes a file or runs a
+# program. File operands are rejected too (the agent reads files with Read/Grep).
+FILTERS = {
+    "grep": ({"-e", "-m", "-A", "-B", "-C"}, {"-i", "-v", "-E", "-F", "-w", "-x", "-c", "-n", "-o", "-h"}),
+    "head": ({"-n", "-c"}, set()),
+    "tail": ({"-n", "-c"}, set()),
+    "wc": (set(), {"-l", "-w", "-c"}),
+}
+
+
+def check_filter(seg):
+    if seg[0] not in FILTERS:
+        raise Blocked(f"'{seg[0]}' cannot be piped into: only {', '.join(sorted(FILTERS))}")
+    value_flags, bool_flags = FILTERS[seg[0]]
+    flags, positionals, _ = parse_flags(seg[1:], value_flags, bool_flags, False)
+    # grep takes one pattern operand unless -e gave it; everything else reads stdin only.
+    allowed = 1 if seg[0] == "grep" and "-e" not in flags else 0
+    if len(positionals) > allowed:
+        raise Blocked(f"'{seg[0]}' may only filter the piped output, not read or write files")
 
 
 def check(command):
     """Returns why command is not allowed, or None when it is."""
-    if any(c in command for c in "$`\n"):
-        return "no variables, command substitution or multi-line commands"
+    try:
+        check_command(command)
+    except Blocked as e:
+        return str(e)
+    return None
+
+
+def check_command(command):
+    if any(c in command for c in "$`\n\\"):
+        raise Blocked("no variables, command substitution, escapes or multi-line commands")
     lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
+    lexer.commenters = ""  # bash reads a mid-word '#' literally: so must the hook
     try:
         tokens = list(lexer)
     except ValueError as e:
-        return f"cannot parse the command ({e})"
+        raise Blocked(f"cannot parse the command ({e})")
     segments, current = [], []
     for t in tokens:
         if t == "|":
             segments.append(current)
             current = []
         elif t and set(t) <= set("();<>&|"):
-            return f"'{t}' is not allowed: run one command, optionally piped into {', '.join(sorted(FILTERS))}"
+            raise Blocked(f"'{t}' is not allowed: run one command, optionally piped into {', '.join(sorted(FILTERS))}")
         else:
             current.append(t)
     segments.append(current)
     if any(not s for s in segments):
-        return "empty pipeline segment"
+        raise Blocked("empty pipeline segment")
     for seg in segments[1:]:
-        if seg[0] not in FILTERS:
-            return f"'{seg[0]}' cannot be piped into: only {', '.join(sorted(FILTERS))}"
+        check_filter(seg)
     first = segments[0]
     if first[0] == "kubectl":
-        return check_kubectl(first[1:])
-    if first[0] == "docker":
-        return check_docker(first[1:])
-    return f"'{first[0]}' is not allowed: only read-only kubectl and docker commands (use Read/Grep/Glob for files)"
+        check_kubectl(first[1:])
+    elif first[0] == "docker":
+        check_docker(first[1:])
+    else:
+        raise Blocked(f"'{first[0]}' is not allowed: only read-only kubectl and docker commands (use Read/Grep/Glob for files)")
+
+
+# --- kubectl --------------------------------------------------------------------------------
+
+KUBECTL_GLOBAL = {"-n", "--namespace", "--context", "--kubeconfig", "--cluster", "--user", "--request-timeout"}
+KUBECTL_SUB = {
+    # subcommand: (value flags, boolean flags)
+    "get": ({"-o", "--output", "-l", "--selector", "--field-selector", "--sort-by", "-L", "--label-columns", "--chunk-size"},
+            {"-A", "--all-namespaces", "--show-labels", "--no-headers", "--ignore-not-found", "--show-kind"}),
+    "describe": ({"-l", "--selector"}, {"-A", "--all-namespaces", "--show-events"}),
+    "logs": ({"--tail", "-c", "--container", "--since", "--since-time", "-l", "--selector", "--max-log-requests"},
+             {"-p", "--previous", "--all-containers", "--timestamps", "--prefix"}),
+    "api-resources": ({"-o", "--output", "--api-group", "--verbs"}, {"--namespaced", "--no-headers", "--cached"}),
+    "api-versions": (set(), set()),
+    "version": ({"-o", "--output"}, {"--client"}),
+    "explain": ({"--api-version"}, {"--recursive"}),
+}
+AUTH_CAN_I = ({"--as", "--as-group", "--subresource"}, {"-A", "--all-namespaces", "--list", "--no-headers", "-q", "--quiet"})
+# Outputs that never print object contents.
+SAFE_OUTPUTS = {"name", "wide"}
 
 
 def check_kubectl(args):
-    i = 0
-    while i < len(args) and args[i].startswith("-"):
-        i += 1 if "=" in args[i] or args[i] not in KUBECTL_VALUE_FLAGS else 2
-    if i >= len(args):
-        return "kubectl without a subcommand"
-    sub, rest = args[i], args[i + 1:]
+    _, _, rest = parse_flags(args, KUBECTL_GLOBAL, set(), True)
+    if not rest:
+        raise Blocked("kubectl without a subcommand")
+    sub, args = rest[0], rest[1:]
     if sub == "auth":
-        return None if rest[:1] == ["can-i"] else "only 'kubectl auth can-i' is allowed"
-    if sub not in KUBECTL_READ:
-        return f"'kubectl {sub}' changes or reaches into the cluster: only {', '.join(sorted(KUBECTL_READ | {'auth can-i'}))}"
-    if any(a in ("-f", "--follow") or a.startswith("--follow=") for a in rest) and sub == "logs":
-        return "'kubectl logs --follow' never returns: use --tail instead"
-    if sub == "get" and any("secret" in a for a in rest if not a.startswith("-")) and prints_values(rest):
-        return "Secret values must not be printed: use 'kubectl describe secret' to see its keys"
-    return None
+        if args[:1] != ["can-i"]:
+            raise Blocked("only 'kubectl auth can-i' is allowed")
+        parse_flags(args[1:], AUTH_CAN_I[0] | KUBECTL_GLOBAL, AUTH_CAN_I[1], False)
+        return
+    if sub not in KUBECTL_SUB:
+        raise Blocked(f"'kubectl {sub}' is not allowed: only {', '.join(sorted(KUBECTL_SUB))} and 'auth can-i'")
+    value_flags, bool_flags = KUBECTL_SUB[sub]
+    flags, positionals, _ = parse_flags(args, value_flags | KUBECTL_GLOBAL, bool_flags, False)
+    if sub == "get" and names_secret(positionals):
+        outputs = flags.get("-o", []) + flags.get("--output", [])
+        if any(o not in SAFE_OUTPUTS for o in outputs):
+            raise Blocked("Secret values must not be printed: use 'kubectl describe secret' to see its keys")
 
 
-def prints_values(args):
-    """Reports whether kubectl get args ask for full objects (-o yaml/json/jsonpath/template)."""
-    for i, a in enumerate(args):
-        if a in ("-o", "--output"):
-            out = args[i + 1] if i + 1 < len(args) else ""
-        elif a.startswith("--output="):
-            out = a.split("=", 1)[1]
-        elif a.startswith("-o") and len(a) > 2:
-            out = a[2:].lstrip("=")
-        else:
-            continue
-        if out not in ("name", "wide"):
-            return True
+def names_secret(positionals):
+    """Reports whether kubectl get positionals select Secrets: the type list ("secrets,pods"),
+    or any "type/name" argument, matched case-insensitively and with API-group suffixes."""
+    candidates = positionals[:1] + [p for p in positionals[1:] if "/" in p]
+    for arg in candidates:
+        for item in arg.split(","):
+            if item.split("/")[0].split(".")[0].lower() in ("secret", "secrets"):
+                return True
     return False
 
 
+# --- docker ---------------------------------------------------------------------------------
+
+DOCKER_GLOBAL = {"-c", "--context", "-H", "--host"}
+DOCKER_SUB = {
+    "ps": ({"--format", "--filter", "-n", "--last"}, {"-a", "--all", "-q", "--quiet", "--no-trunc", "-l", "--latest"}),
+    "logs": ({"--tail", "-n", "--since", "--until"}, {"-t", "--timestamps", "--details"}),
+}
+COMPOSE_GLOBAL = {"-f", "--file", "-p", "--project-name", "--project-directory", "--env-file", "--profile"}
+COMPOSE_SUB = {
+    "ps": ({"--format", "--filter", "--status"}, {"-a", "--all", "-q", "--quiet", "--services"}),
+    "logs": ({"--tail", "-n", "--since", "--until"}, {"-t", "--timestamps", "--no-color", "--no-log-prefix"}),
+}
+LABELS_FORMATS = {"{{json .Config.Labels}}", "{{.Config.Labels}}"}
+
+
 def check_docker(args):
-    if not args:
-        return "docker without a subcommand"
-    sub, rest = args[0], args[1:]
+    _, _, rest = parse_flags(args, DOCKER_GLOBAL, set(), True)
+    if not rest:
+        raise Blocked("docker without a subcommand")
+    sub, args = rest[0], rest[1:]
     if sub == "compose":
-        sub2 = next((a for a in rest if not a.startswith("-")), "")
-        return None if sub2 in ("ps", "logs") and not follows(rest) else "only 'docker compose ps' and 'docker compose logs' (no --follow)"
-    if sub == "ps":
-        return None
-    if sub == "logs":
-        return "'docker logs --follow' never returns: use --tail instead" if follows(rest) else None
+        _, _, rest = parse_flags(args, COMPOSE_GLOBAL, set(), True)
+        if not rest or rest[0] not in COMPOSE_SUB:
+            raise Blocked("only 'docker compose ps' and 'docker compose logs' are allowed")
+        parse_flags(rest[1:], *COMPOSE_SUB[rest[0]], False)
+        return
     if sub == "inspect":
-        for i, a in enumerate(rest):
-            fmt = None
-            if a in ("-f", "--format") and i + 1 < len(rest):
-                fmt = rest[i + 1]
-            elif a.startswith("--format="):
-                fmt = a.split("=", 1)[1]
-            if fmt is not None:
-                return None if fmt in DOCKER_LABELS_FORMATS else "docker inspect may only print labels: --format '{{json .Config.Labels}}'"
-        return "docker inspect prints environment values: use --format '{{json .Config.Labels}}'"
-    return f"'docker {sub}' is not allowed: only ps, logs, compose ps/logs and labels-only inspect"
-
-
-def follows(args):
-    return any(a in ("-f", "--follow") or a.startswith("--follow=") for a in args)
+        flags, _, _ = parse_flags(args, {"-f", "--format"}, set(), False)
+        formats = flags.get("-f", []) + flags.get("--format", [])
+        if len(formats) != 1 or formats[0] not in LABELS_FORMATS:
+            raise Blocked("docker inspect prints environment values: use exactly one --format '{{json .Config.Labels}}'")
+        return
+    if sub not in DOCKER_SUB:
+        raise Blocked(f"'docker {sub}' is not allowed: only ps, logs, compose ps/logs and labels-only inspect")
+    parse_flags(args, *DOCKER_SUB[sub], False)
 
 
 def main():

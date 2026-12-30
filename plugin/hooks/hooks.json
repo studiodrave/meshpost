@@ -3,7 +3,12 @@
     "PreToolUse": [
       {
         "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/readonly.py\"" }]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v python3 >/dev/null 2>&1; then python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/readonly.py\"; elif grep -Eq '\"agent_type\" *: *\"meshpost:meshpost\"'; then echo 'Blocked by the meshpost plugin: python3 is needed to check commands' >&2; exit 2; fi"
+          }
+        ]
       }
     ]
   }
