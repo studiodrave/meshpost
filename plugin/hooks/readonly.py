@@ -82,26 +82,37 @@ def check(command):
     return None
 
 
+# Unquoted, these make bash run something other than what the hook reads: other commands,
+# redirections, or brace and pathname expansion that splits or rewrites words.
+UNQUOTED = set(";&<>(){}*?[]")
+
+
+def split_pipeline(command):
+    """Splits command on unquoted '|' and lexes each part. Quoted text is literal, as in bash."""
+    parts, start, quote = [], 0, None
+    for i, c in enumerate(command):
+        if quote:
+            if c == quote:
+                quote = None
+        elif c in "'\"":
+            quote = c
+        elif c == "|":
+            parts.append(command[start:i])
+            start = i + 1
+        elif c in UNQUOTED:
+            raise Blocked(f"unquoted '{c}' is not allowed: run one command, optionally piped into {', '.join(sorted(FILTERS))}")
+        elif c == "#" and (i == 0 or command[i - 1] in " \t|"):
+            raise Blocked("'#' starts a shell comment: bash would drop the rest of the command")
+    if quote:
+        raise Blocked("unterminated quote")
+    parts.append(command[start:])
+    return [shlex.split(p) for p in parts]
+
+
 def check_command(command):
     if any(c in command for c in "$`\n\\"):
         raise Blocked("no variables, command substitution, escapes or multi-line commands")
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    lexer.commenters = ""  # bash reads a mid-word '#' literally: so must the hook
-    try:
-        tokens = list(lexer)
-    except ValueError as e:
-        raise Blocked(f"cannot parse the command ({e})")
-    segments, current = [], []
-    for t in tokens:
-        if t == "|":
-            segments.append(current)
-            current = []
-        elif t and set(t) <= set("();<>&|"):
-            raise Blocked(f"'{t}' is not allowed: run one command, optionally piped into {', '.join(sorted(FILTERS))}")
-        else:
-            current.append(t)
-    segments.append(current)
+    segments = split_pipeline(command)
     if any(not s for s in segments):
         raise Blocked("empty pipeline segment")
     for seg in segments[1:]:
@@ -149,10 +160,13 @@ def check_kubectl(args):
         raise Blocked(f"'kubectl {sub}' is not allowed: only {', '.join(sorted(KUBECTL_SUB))} and 'auth can-i'")
     value_flags, bool_flags = KUBECTL_SUB[sub]
     flags, positionals, _ = parse_flags(args, value_flags | KUBECTL_GLOBAL, bool_flags, False)
+    if sub == "describe" and names_secret(positionals):
+        # Service-account token Secrets are described with their token in full.
+        raise Blocked("'kubectl describe secret' can print token values: use 'kubectl get secret <name>' to check it exists")
     if sub == "get" and names_secret(positionals):
         outputs = flags.get("-o", []) + flags.get("--output", [])
         if any(o not in SAFE_OUTPUTS for o in outputs):
-            raise Blocked("Secret values must not be printed: use 'kubectl describe secret' to see its keys")
+            raise Blocked("Secret values must not be printed: use 'kubectl get secret <name>' to check it exists")
 
 
 def names_secret(positionals):

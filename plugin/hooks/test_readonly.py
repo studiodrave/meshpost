@@ -14,7 +14,9 @@ ALLOWED = [
     "kubectl -n traefik-mesh-companion get deploy traefik-mesh-companion -o yaml",
     "kubectl auth can-i list ingresses.networking.k8s.io --as=system:serviceaccount:ns:sa",
     "kubectl api-resources | grep -i ingressroute",
-    "kubectl describe secret traefik-mesh-companion",
+    "kubectl get secret traefik-mesh-companion",
+    "docker inspect web#x --format '{{json .Config.Labels}}'",
+    "kubectl get pods -A | grep -e 'a|b' -E",
     "kubectl get secrets -n x",
     "kubectl get secret x -o name",
     "docker ps",
@@ -75,6 +77,16 @@ BLOCKED = [
     "docker inspect -f '{{json .Config.Labels}}' -f'{{json .Config.Env}}' meshpost",
     "docker --config /tmp ps",
     "docker logs --follow meshpost",
+    "docker --context {default,rm} ps victim",
+    "docker ps *",
+    "kubectl get pods x?",
+    "docker inspect web # --format '{{json .Config.Labels}}'",
+    "kubectl get pods | # x",
+    "kubectl get secret x '|' grep -o yaml",
+    "kubectl describe secret sa-token",
+    "kubectl describe secrets -A",
+    "kubectl -n x describe Secret/sa-token",
+    "kubectl get pods 'x",
 ]
 for cmd in ALLOWED:
     assert check(cmd) is None, f"should allow: {cmd!r}: {check(cmd)}"

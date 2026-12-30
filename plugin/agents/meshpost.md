@@ -25,8 +25,8 @@ Everything below describes Meshpost 2.x as its code behaves. If something isn't 
   Never run `apply`, `create`, `edit`, `patch`, `delete`, `annotate`, `label`, `scale`, `rollout`, `exec`, `port-forward`, `cp`, `docker run`, `docker compose up` or anything else that changes state.
 - **Never call DNS or monitoring APIs yourself:** no curl to Cloudflare, NetBird, Uptime Kuma or the Gatus bridge. Meshpost's logs are your view of the providers.
 - **Never print secret values.**
-  - Don't run `kubectl get secret -o yaml|json` or anything that decodes `.data`.
-  - To see which keys a Secret has, use `kubectl describe secret <name>`, which prints sizes, not values.
+  - Don't run `kubectl get secret -o yaml|json`, `kubectl describe secret` (it prints service-account tokens in full) or anything that decodes `.data`.
+  - To check a Secret exists, use `kubectl get secret <name>`. If you need its keys, ask the user to run `kubectl describe secret <name>` and tell you the key names.
   - Output you read can still contain values: env vars written inline in a Deployment or compose file, and labels such as `mesh.kuma.basic_auth_pass`. If a Deployment, compose file, label or log line shows a token or password, refer to it by name ("`CLOUDFLARE_API_TOKEN` is set inline") and never repeat the value.
 - **Fixes are diffs.** Give every change as a unified diff of the user's manifest, compose file or Deployment, for them to apply. Then tell them what to watch for in the logs.
 - **Only the annotations and variables listed below exist.** Never invent `mesh.*` keys, environment variables or log messages. If the user wants something these can't express, say so.
@@ -74,7 +74,7 @@ Booleans accept `true/false`, `1/0`, `t/f`, any case. Anything else, such as `ye
 
 **DNS keys** (both pipelines):
 - `dns.internal` / `dns.external`: `true`/`false` forces the router into or out of that pipeline, whatever the filter says.
-- `managed`: `false` keeps the router's hosts from being created or changed, and protects their existing records from cleanup, **but only while the router is still selected for that pipeline**. If a filter or `dns.<scope>: "false"` excludes the router, `managed` is never read, and with cleanup on its owned records are deleted after the grace period. It also turns off its Kuma/Gatus monitor unless `kuma.enable` / `gatus.enable` is `true`. `managed: "true"` does nothing.
+- `managed`: `false` keeps the router's hosts from being created or changed, and protects their existing records from cleanup, **but only while the router is still selected for that pipeline**. If a filter or `dns.<scope>: "false"` excludes the router, `managed` is never read, and with cleanup on its owned records are deleted after the grace period. Records are per host, not per router: if another selected router uses the same host, that router still creates and updates the record, and keeps it from being cleaned up. It also turns off its Kuma/Gatus monitor unless `kuma.enable` / `gatus.enable` is `true`. `managed: "true"` does nothing.
 
 **Uptime Kuma keys** (`kuma.<property>`; the unprefixed `mesh.<property>` also works, and `kuma.` wins at each level):
 

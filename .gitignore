@@ -54,4 +54,4 @@ go.work
 *.swo
 
 # Compiled
-bin
+bin__pycache__/
