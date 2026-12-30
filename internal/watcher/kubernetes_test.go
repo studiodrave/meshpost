@@ -9,10 +9,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/studiodrave/meshpost/internal/core"
 )
 
 // fakeAPI serves fixture lists and watch streams, recording the bearer tokens it saw.
@@ -48,8 +51,9 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fixture := map[string]string{
-		"/apis/networking.k8s.io/v1/ingresses":    "testdata/ingresses.json",
-		"/apis/traefik.io/v1alpha1/ingressroutes": "testdata/ingressroutes.json",
+		"/apis/networking.k8s.io/v1/ingresses":          "testdata/ingresses.json",
+		"/apis/traefik.io/v1alpha1/ingressroutes":       "testdata/ingressroutes.json",
+		"/apis/gateway.networking.k8s.io/v1/httproutes": "testdata/httproutes.json",
 	}[r.URL.Path]
 	http.ServeFile(w, r, fixture)
 }
@@ -67,7 +71,7 @@ func newTestKube(t *testing.T, api *fakeAPI) (*Kubernetes, string) {
 	return k, tokenPath
 }
 
-func TestKubernetes_ListBothKinds(t *testing.T) {
+func TestKubernetes_ListEveryKind(t *testing.T) {
 	api := &fakeAPI{}
 	k, tokenPath := newTestKube(t, api)
 
@@ -79,7 +83,7 @@ func TestKubernetes_ListBothKinds(t *testing.T) {
 	for _, s := range services {
 		names = append(names, s.Name)
 	}
-	if got := strings.Join(names, ","); got != "default/whoami,media/my.app,adguard/adguard,apps/multi" {
+	if got := strings.Join(names, ","); got != "default/whoami,media/my.app,adguard/adguard,apps/multi,apps/blog,apps/api.v2" {
 		t.Errorf("services = %s", got)
 	}
 
@@ -325,4 +329,53 @@ func TestKubernetes_WatchStopsMidStream(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
 	k.Watch(ctx, make(chan struct{}, 1))
+}
+
+// HTTPRoute (Gateway API) is discovered like an Ingress: one router per object named
+// "<ns>-<name>", hosts from spec.hostnames (wildcards dropped), paths from the rules' path
+// matches for the monitor URL. Entrypoints come from the Gateway's listeners, not the route,
+// so a route has none. A route without hostnames (it inherits the listener's) is dropped.
+func TestKubernetes_HTTPRoutes(t *testing.T) {
+	api := &fakeAPI{status: map[string]int{
+		"/apis/networking.k8s.io/v1/ingresses":    http.StatusNotFound,
+		"/apis/traefik.io/v1alpha1/ingressroutes": http.StatusNotFound,
+	}}
+	k, _ := newTestKube(t, api)
+
+	got, err := k.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []core.Service{
+		{
+			Name:    "apps/blog",
+			Hosts:   []string{"blog.example.com"},
+			Labels:  map[string]string{"mesh.dns.external": "true"},
+			Routers: []core.Router{{Name: "apps-blog", Hosts: []string{"blog.example.com"}, Paths: []string{"/"}}},
+		},
+		{
+			Name:    "apps/api.v2",
+			Hosts:   []string{"api.example.com"},
+			Labels:  map[string]string{},
+			Routers: []core.Router{{Name: "apps-api-v2", Hosts: []string{"api.example.com"}, Paths: []string{"/v1", "/v2"}}},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("httproute translation mismatch\n got: %+v\nwant: %+v", got, want)
+	}
+}
+
+// The Gateway API CRDs are often not installed: like a missing IngressRoute CRD, that is
+// skipped, not an error.
+func TestKubernetes_MissingGatewayAPIIsSkipped(t *testing.T) {
+	api := &fakeAPI{status: map[string]int{"/apis/gateway.networking.k8s.io/v1/httproutes": http.StatusNotFound}}
+	k, _ := newTestKube(t, api)
+
+	services, err := k.List(context.Background())
+	if err != nil || len(services) != 4 {
+		t.Fatalf("List() = %d services, %v; want the 4 Ingress/IngressRoute services", len(services), err)
+	}
+	if len(k.resources) != 3 || k.resources[2].kind != "HTTPRoute" || !k.resources[2].missing.Load() {
+		t.Error("HTTPRoute should be a resource kind, marked missing on 404")
+	}
 }

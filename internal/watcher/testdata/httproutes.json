@@ -1,0 +1,33 @@
+{
+  "kind": "HTTPRouteList",
+  "apiVersion": "gateway.networking.k8s.io/v1",
+  "metadata": {"resourceVersion": "9012"},
+  "items": [
+    {
+      "metadata": {
+        "name": "blog",
+        "namespace": "apps",
+        "annotations": {"mesh.dns.external": "true", "kubectl.kubernetes.io/last-applied-configuration": "{}"}
+      },
+      "spec": {
+        "parentRefs": [{"name": "traefik-gateway", "namespace": "traefik"}],
+        "hostnames": ["blog.example.com", "*.example.com"],
+        "rules": [{"matches": [{"path": {"type": "PathPrefix", "value": "/"}}], "backendRefs": [{"name": "blog", "port": 80}]}]
+      }
+    },
+    {
+      "metadata": {"name": "api.v2", "namespace": "apps"},
+      "spec": {
+        "hostnames": ["api.example.com"],
+        "rules": [
+          {"matches": [{"path": {"type": "PathPrefix", "value": "/v1"}}, {"path": {"type": "Exact", "value": "/v2"}}]},
+          {"matches": [{"headers": [{"name": "X-Canary", "value": "1"}]}]}
+        ]
+      }
+    },
+    {
+      "metadata": {"name": "inherits-listener-host", "namespace": "apps"},
+      "spec": {"rules": [{"matches": [{"path": {"value": "/"}}]}]}
+    }
+  ]
+}
