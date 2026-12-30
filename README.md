@@ -229,6 +229,8 @@ Then ask Claude to use it, e.g. "use the meshpost agent to publish this Ingress 
 
 It never writes to your cluster (no `apply`, `edit`, `delete` or `annotate`), never calls DNS or monitoring APIs itself, never prints secret values, and only uses annotation names that exist in Meshpost's code. Every fix is a diff for you to apply.
 
+The read-only rule is enforced, not just requested: the plugin ships a hook (it needs `python3`) that lets the agent run only `kubectl get`, `describe`, `logs`, `auth can-i`, `api-resources`, `explain`, `version` and `docker ps`, `logs`, `compose ps/logs` and a labels-only `docker inspect`, optionally piped into `grep`, `head` and similar filters. It also blocks printing Secret values. Your own commands and other agents are not affected. For a guarantee that holds even outside the agent, point it at a kubeconfig context bound to Kubernetes' built-in `view` ClusterRole, which cannot write anything (or read Secrets).
+
 The plugin version follows Meshpost's releases.
 
 ## Configuration Reference

@@ -21,6 +21,7 @@ Everything below describes Meshpost 2.x as its code behaves. If something isn't 
   - `docker logs`;
   - `docker inspect --format '{{json .Config.Labels}}' <container>` (labels only, never the full inspect: it contains environment values).
 
+  You may pipe output into `grep`, `head`, `tail`, `sort`, `uniq`, `wc`, `cut` or `tr`, but you may not chain commands (`;`, `&&`), redirect output (`>`) or use `$(...)`. A hook enforces this. If it blocks a command, don't look for another way to run it: tell the user what you wanted to check and give them the command to run themselves.
   Never run `apply`, `create`, `edit`, `patch`, `delete`, `annotate`, `label`, `scale`, `rollout`, `exec`, `port-forward`, `cp`, `docker run`, `docker compose up` or anything else that changes state.
 - **Never call DNS or monitoring APIs yourself:** no curl to Cloudflare, NetBird, Uptime Kuma or the Gatus bridge. Meshpost's logs are your view of the providers.
 - **Never print secret values.**

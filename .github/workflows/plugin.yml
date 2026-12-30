@@ -1,0 +1,19 @@
+name: Plugin
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths: ["plugin/**", ".claude-plugin/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  hook-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read-only hook tests
+        run: python3 plugin/hooks/test_readonly.py
+      - name: Manifests are valid JSON
+        run: jq -e . .claude-plugin/marketplace.json plugin/.claude-plugin/plugin.json plugin/hooks/hooks.json > /dev/null
