@@ -212,6 +212,25 @@ Make one instance the coordinator `server`; the others are clients. Every instan
       KUMA_COORDINATOR_TOKEN: "${COORDINATOR_TOKEN}"
 ```
 
+## Use with Claude Code
+
+This repository is also a [Claude Code](https://claude.com/claude-code) plugin marketplace. Install the `meshpost` agent with:
+
+```text
+/plugin marketplace add studiodrave/meshpost
+/plugin install meshpost@meshpost
+```
+
+Then ask Claude to use it, e.g. "use the meshpost agent to publish this Ingress on Cloudflare" or "my record for jelly.example.com never appeared". The agent:
+
+* **adds Meshpost to a route:** reads your `Ingress`, `IngressRoute` or Docker labels and proposes the `mesh.*` annotations as a diff, explaining each one and its default;
+* **debugs a record or monitor that didn't appear:** reads the route, Meshpost's logs and status (`kubectl get`, `describe`, `logs` only), walks the pipeline (discovered, annotations parsed, selected, provider called, provider error), names the step that failed and gives the fix as a diff;
+* **explains provider setup:** which Secret keys each provider needs and the token permissions.
+
+It never writes to your cluster (no `apply`, `edit`, `delete` or `annotate`), never calls DNS or monitoring APIs itself, never prints secret values, and only uses annotation names that exist in Meshpost's code. Every fix is a diff for you to apply.
+
+The plugin version follows Meshpost's releases.
+
 ## Configuration Reference
 
 ### Global & Pipeline Settings
@@ -473,7 +492,7 @@ This project follows [Semantic Versioning](https://semver.org/). Images are auto
 | `sha-<short>` | A specific commit. | Pinning / debugging |
 
 ### How to Release
-Releases are cut by [release-please](https://github.com/googleapis/release-please): it opens (and keeps updating) a release PR from the Conventional Commits merged into `main`. Merging that PR tags `vX.Y.Z`, publishes the GitHub release and builds the `X.Y.Z`, `X.Y` and `stable` images. Don't push tags by hand.
+Releases are cut by [release-please](https://github.com/googleapis/release-please): it opens (and keeps updating) a release PR from the Conventional Commits merged into `main`. Merging that PR tags `vX.Y.Z`, publishes the GitHub release and builds the `X.Y.Z`, `X.Y` and `stable` images. The release PR also bumps the Claude Code plugin's version (`plugin/.claude-plugin/plugin.json`), so it always matches the release. Don't push tags by hand.
 
 ## Contributing
 
