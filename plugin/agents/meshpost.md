@@ -74,7 +74,7 @@ Booleans accept `true/false`, `1/0`, `t/f`, any case. Anything else, such as `ye
 
 **DNS keys** (both pipelines):
 - `dns.internal` / `dns.external`: `true`/`false` forces the router into or out of that pipeline, whatever the filter says.
-- `managed`: `false` keeps the router's hosts from being created or changed, and protects their existing records from cleanup, **but only while the router is still selected for that pipeline**. If a filter or `dns.<scope>: "false"` excludes the router, `managed` is never read, and with cleanup on its owned records are deleted after the grace period. Records are per host, not per router: if another selected router uses the same host, that router still creates and updates the record, and keeps it from being cleaned up. It also turns off its Kuma/Gatus monitor unless `kuma.enable` / `gatus.enable` is `true`. `managed: "true"` does nothing.
+- `managed`: `false` keeps the router's hosts from being created or changed, and protects their existing records from cleanup, **but only while the router is still selected for that pipeline**. If a filter or `dns.<scope>: "false"` excludes the router, `managed` is never read, and with cleanup on its owned records are deleted after the grace period. Records are per host, not per router: if another selected router without `managed=false` uses the same host, that router still creates and updates the record, and keeps it from being cleaned up. It also turns off its Kuma/Gatus monitor unless `kuma.enable` / `gatus.enable` is `true`. `managed: "true"` does nothing.
 
 **Uptime Kuma keys** (`kuma.<property>`; the unprefixed `mesh.<property>` also works, and `kuma.` wins at each level):
 

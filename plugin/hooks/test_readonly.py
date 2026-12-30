@@ -87,6 +87,9 @@ BLOCKED = [
     "kubectl describe secrets -A",
     "kubectl -n x describe Secret/sa-token",
     "kubectl get pods 'x",
+    "kubectl -n a\rget delete namespace x",
+    "kubectl get -L foo\rpods secret x -o yaml",
+    "kubectl get pods\x0bx",
 ]
 for cmd in ALLOWED:
     assert check(cmd) is None, f"should allow: {cmd!r}: {check(cmd)}"

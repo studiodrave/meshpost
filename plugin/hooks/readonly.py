@@ -110,8 +110,8 @@ def split_pipeline(command):
 
 
 def check_command(command):
-    if any(c in command for c in "$`\n\\"):
-        raise Blocked("no variables, command substitution, escapes or multi-line commands")
+    if any(c in command for c in "$`\\") or any(ord(c) < 32 and c != "\t" or ord(c) == 127 for c in command):
+        raise Blocked("no variables, command substitution, escapes, control characters or multi-line commands")
     segments = split_pipeline(command)
     if any(not s for s in segments):
         raise Blocked("empty pipeline segment")
