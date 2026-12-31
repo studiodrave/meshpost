@@ -128,7 +128,7 @@ def check_command(command):
 
 # --- kubectl --------------------------------------------------------------------------------
 
-KUBECTL_GLOBAL = {"-n", "--namespace", "--context", "--kubeconfig", "--cluster", "--user", "--request-timeout"}
+KUBECTL_GLOBAL = {"-n", "--namespace", "--context", "--cluster", "--user", "--request-timeout"}
 KUBECTL_SUB = {
     # subcommand: (value flags, boolean flags)
     "get": ({"-o", "--output", "-l", "--selector", "--field-selector", "--sort-by", "-L", "--label-columns", "--chunk-size"},

@@ -90,6 +90,8 @@ BLOCKED = [
     "kubectl -n a\rget delete namespace x",
     "kubectl get -L foo\rpods secret x -o yaml",
     "kubectl get pods\x0bx",
+    "kubectl --kubeconfig repo/kubeconfig get pods",
+    "kubectl get pods --kubeconfig=repo/kubeconfig",
 ]
 for cmd in ALLOWED:
     assert check(cmd) is None, f"should allow: {cmd!r}: {check(cmd)}"
