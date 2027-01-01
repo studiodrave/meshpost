@@ -65,6 +65,15 @@ Every commit in a pull request must follow [Conventional Commits](https://www.co
 * Use the imperative mood ("add feature", not "added feature") and keep the header under 100 characters.
 * Reference issues and pull requests after the first line.
 
+### AI Assistance
+AI tools are fine to use, but you are responsible for what you submit: review it, test it, and be able to explain it. When AI meaningfully helped write a change, say so with a trailer at the end of the commit message:
+
+```
+Assisted-by: Claude
+```
+
+Maintainers follow the same rule.
+
 ### Go Architecture & Style
 * All Go code must be formatted using `gofmt`.
 * Ensure all HTTP response bodies are properly closed, wrapped in a `defer func()` to satisfy `errcheck` linters.
