@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.1 (2027-01-01)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Other
+* docs: add AI assistance disclosure to contributing guide by @wolf-361 in https://github.com/studiodrave/meshpost/pull/137
+
+
+**Full Changelog**: https://github.com/studiodrave/meshpost/compare/v2.1.0...v2.1.1
+
 ## 2.1.0 (2026-12-26)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
