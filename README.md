@@ -5,7 +5,7 @@
 ![Version](https://img.shields.io/github/v/release/studiodrave/meshpost?color=orange)
 ![License](https://img.shields.io/badge/license-GNU%20GPLv3-green)
 
-Meshpost turns the routes you already declared for Traefik into DNS records and uptime monitors — no second set of labels. Add a container with a `Host(...)` rule (or a Kubernetes `Ingress`/`IngressRoute`) and Meshpost publishes the host on your NetBird network, on Cloudflare, or both, and can create an Uptime Kuma or Gatus check for it. With cleanup turned on, it also removes the DNS records it created once the service is gone.
+Meshpost turns the routes you already declared for Traefik into DNS records and uptime monitors — no second set of labels. Add a container with a `Host(...)` rule (or a Kubernetes `Ingress`/`IngressRoute`) and Meshpost publishes the host on your NetBird network, on Cloudflare, or both, and can create an Uptime Kuma or Gatus check for it. With cleanup turned on, it also removes the DNS records it created once the service is gone (on Docker, once the container is removed: a stopped container keeps its records, so a crashed service shows as down instead of vanishing).
 
 Formerly Traefik Mesh Companion (TMC); see [Upgrading to 2.1](#upgrading-to-21). Not related to Traefik Labs' Traefik Mesh.
 
@@ -27,7 +27,7 @@ One instance runs up to three independent pipelines on every sync (every `SYNC_I
 Several instances (one per Docker host) can share one Uptime Kuma through the [coordinator](#advanced-setup-several-hosts-sharing-one-uptime-kuma).
 
 > **How it decides**
-> 1. **Discovery:** a Docker container needs `traefik.enable=true`; each `traefik.http.routers.<name>.rule` is one router. In Kubernetes, every `Ingress` and `IngressRoute` is read.
+> 1. **Discovery:** a Docker container needs `traefik.enable=true`; each `traefik.http.routers.<name>.rule` is one router. Stopped containers count too, until they are removed. In Kubernetes, every `Ingress` and `IngressRoute` is read.
 > 2. **Selection:** each DNS pipeline keeps the routers whose filter label matches one of its comma-separated values exactly (by default the external pipeline matches entrypoint `websecure` on Docker, annotation `mesh.dns.external: "true"` on Kubernetes; the internal one takes every router). `mesh.dns.internal`/`mesh.dns.external`/`mesh.managed` labels override the filters.
 > 3. **Write:** the host gets a record in the most specific zone that contains it (the zone must already exist; hosts without one are skipped with a warning), and enabled routers get a monitor.
 > 4. **Ownership and cleanup:** Meshpost only changes and deletes records it created or adopted. With cleanup on, a record whose router is gone is deleted after a grace period, and a deletion of half or more of the records is held for 10 minutes (see [Cleanup safety](#cleanup-safety)).
@@ -135,7 +135,7 @@ Set `WATCHER=kubernetes` and Meshpost discovers services from the API server ins
 
 | Object | Hosts | Entrypoints | Router name |
 | :--- | :--- | :--- | :--- |
-| `networking.k8s.io/v1` `Ingress` | `spec.rules[].host` (wildcards skipped) | annotation `traefik.ingress.kubernetes.io/router.entrypoints` | `<namespace>-<name>` |
+| `networking.k8s.io/v1` `Ingress` | `spec.rules[].host` (wildcards skipped; paths are not read, so its monitor checks `https://<host>`) | annotation `traefik.ingress.kubernetes.io/router.entrypoints` | `<namespace>-<name>` |
 | `traefik.io/v1alpha1` `IngressRoute` | `Host(...)` in `spec.routes[].match` | `spec.entryPoints` | `<namespace>-<name>`, plus `-<index>` if it has several routes |
 
 Dots in names become `-`. Services are named `<namespace>/<name>`. Annotations starting with `mesh.` act exactly like Docker labels (see [Labels and overrides](#labels-and-overrides)). If the IngressRoute CRD isn't installed, Meshpost logs it once and carries on with Ingresses.
@@ -410,7 +410,7 @@ The same idea under different keys (`mesh.kuma.<property>` vs `mesh.gatus.<prope
 
 These follow the hierarchy (`mesh.routers.<router>.<key>` beats `mesh.<key>`) for both DNS pipelines:
 
-* `managed=false`: ignore this router for DNS: its records are never created, changed or cleaned up. It also gets no Uptime Kuma monitor or Gatus endpoint, unless `kuma.enable=true` or `gatus.enable=true` says otherwise. `managed=true` changes nothing.
+* `managed=false`: ignore this router for DNS: its records are never created or changed, and are kept by cleanup as long as the router is still selected for that pipeline. If a filter or `dns.internal`/`dns.external=false` drops the router, `managed` is not read, and with cleanup on its records are deleted like any other. Records are per host: if another selected router without `managed=false` uses the same host, that router still creates and updates the record and keeps it from being cleaned up. It also gets no Uptime Kuma monitor or Gatus endpoint, unless `kuma.enable=true` or `gatus.enable=true` says otherwise. `managed=true` changes nothing.
 * `dns.internal`: `true`/`false` forces the router into or out of the internal pipeline, whatever the filter says.
 * `dns.external`: the same for the external pipeline.
 
@@ -470,10 +470,11 @@ This project follows [Semantic Versioning](https://semver.org/). Images are auto
 | `stable` | Points to the most recent release. | Recommended |
 | `X.Y.Z` | A specific release (e.g., `1.4.2`, no `v`). | Production |
 | `X.Y` | The latest patch of a minor release (e.g., `1.4`). | Production |
+| `X` | The latest release of a major version (e.g., `2`). | Production |
 | `sha-<short>` | A specific commit. | Pinning / debugging |
 
 ### How to Release
-Releases are cut by [release-please](https://github.com/googleapis/release-please): it opens (and keeps updating) a release PR from the Conventional Commits merged into `main`. Merging that PR tags `vX.Y.Z`, publishes the GitHub release and builds the `X.Y.Z`, `X.Y` and `stable` images. Don't push tags by hand.
+Releases are cut by [release-please](https://github.com/googleapis/release-please): it opens (and keeps updating) a release PR from the Conventional Commits merged into `main`. Merging that PR tags `vX.Y.Z`, publishes the GitHub release and builds the `X.Y.Z`, `X.Y`, `X` and `stable` images. Don't push tags by hand.
 
 ## Contributing
 

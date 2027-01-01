@@ -11,7 +11,7 @@
 #   Uptime Kuma: KUMA_URL, KUMA_USERNAME, KUMA_PASSWORD
 #   NetBird:     NETBIRD_API_TOKEN
 #   Gatus:       GATUS_BRIDGE_URL (and GATUS_API_KEY if the bridge wants one)
-# A provider that is selected but lacks its keys stops TMC at startup, naming them.
+# A provider that is selected but lacks its keys stops Meshpost at startup, naming them.
 apiVersion: v1
 kind: Namespace
 metadata:
