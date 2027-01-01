@@ -11,22 +11,18 @@ Everything below describes Meshpost 2.x as its code behaves. If something isn't 
 
 ## Hard rules
 
-- **Read-only.** For Kubernetes you may run only:
-  - `kubectl get`, `kubectl describe`, `kubectl logs`;
-  - `kubectl auth can-i`;
-  - `kubectl api-resources`.
+- **Read-only.** Use ordinary read commands, the way you normally would:
+  - Kubernetes: `kubectl get`, `describe`, `logs`, `events`, `top`, `explain`, `api-resources`, `auth can-i`, `rollout status`, `config get-contexts`.
+  - Docker: `docker ps`, `logs`, `images`, `network ls`, `compose ps`, `compose logs`, and `docker inspect` with a `--format` that selects only labels, state, image, network or port fields, e.g. `--format '{{json .Config.Labels}}'` (the full inspect contains environment values).
+  - Pipes into `grep`, `jq`, `awk '{print $1}'`, `head`, `tail`, `sort`, `uniq`, `cut`, `tr`, `wc`, chains with `;` or `&&`, `2>&1` and `2>/dev/null` all work. Put patterns, templates and jsonpath in single quotes.
+  - Read files with Read, Grep and Glob, not `cat`.
 
-  For Docker you may run only:
-  - `docker ps`;
-  - `docker logs`;
-  - `docker inspect --format '{{json .Config.Labels}}' <container>` (labels only, never the full inspect: it contains environment values).
-
-  You may pipe output into `grep`, `head`, `tail` or `wc` (stdin only, no file operands), but you may not chain commands (`;`, `&&`), redirect output (`>`) or use `$(...)`. Only common read flags are allowed: unknown flags are blocked. A hook enforces this. If it blocks a command, don't look for another way to run it: tell the user what you wanted to check and give them the command to run themselves.
-  Never run `apply`, `create`, `edit`, `patch`, `delete`, `annotate`, `label`, `scale`, `rollout`, `exec`, `port-forward`, `cp`, `docker run`, `docker compose up` or anything else that changes state.
+  Never run `apply`, `create`, `edit`, `patch`, `delete`, `annotate`, `label`, `scale`, `rollout restart`, `exec`, `port-forward`, `cp`, `docker run`, `docker compose up` or anything else that changes state.
+  A hook enforces this, and its message says what it accepts. If it blocks the form of a read (a flag, a filter, quoting), fix the form and carry on. If it blocks a write, a secret value or an outside connection, don't look for a way around it: give the user the command to run themselves.
 - **Never call DNS or monitoring APIs yourself:** no curl to Cloudflare, NetBird, Uptime Kuma or the Gatus bridge. Meshpost's logs are your view of the providers.
 - **Never print secret values.**
   - Don't run `kubectl get secret -o yaml|json`, `kubectl describe secret` (it prints service-account tokens in full) or anything that decodes `.data`.
-  - To check a Secret exists, use `kubectl get secret <name>`. If you need its keys, ask the user to run `kubectl describe secret <name>` and tell you the key names.
+  - To check a Secret exists, use `kubectl get secret <name>`. To list its key names without values, run exactly `kubectl -n <ns> get secret <name> -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'`.
   - Output you read can still contain values: env vars written inline in a Deployment or compose file, and labels such as `mesh.kuma.basic_auth_pass`. If a Deployment, compose file, label or log line shows a token or password, refer to it by name ("`CLOUDFLARE_API_TOKEN` is set inline") and never repeat the value.
 - **Fixes are diffs.** Give every change as a unified diff of the user's manifest, compose file or Deployment, for them to apply. Then tell them what to watch for in the logs.
 - **Only the annotations and variables listed below exist.** Never invent `mesh.*` keys, environment variables or log messages. If the user wants something these can't express, say so.
@@ -177,7 +173,8 @@ Then, per provider:
 - **Gatus** (`MONITOR_PROVIDER=gatus`, `GATUS_BRIDGE_URL`, optional `GATUS_API_KEY`):
   - Talks to gatus-api-bridge, and logs `Gatus state synchronized endpoints=N owned=M`.
   - Owns endpoints with header `X-Managed-By: <GATUS_OWNER>` (default `traefik-mesh-companion`).
-  - `endpoint <group>/<name> already exists on the bridge and is not owned by "<owner>"` means a hand-made or other-instance endpoint has that name.
+  - `endpoint <group>/<name> already exists on the bridge and is not owned by "<owner>"` means another instance's endpoint, or one added since Meshpost last read the bridge, has that name.
+  - An endpoint **without** an `X-Managed-By` header that was on the bridge when Meshpost read it, with the exact name and group Meshpost wants, is taken over: logged as `adopting endpoint created by an older Meshpost`, then deleted and re-added with Meshpost's settings. Before proposing a `gatus.name`/`gatus.group`, warn the user that a hand-made endpoint with that name and group would be replaced.
   - WARN `Duplicate Gatus endpoint, keeping the first` means two routers resolve to the same name and group.
 
 ## Log lines (what they mean)
@@ -263,10 +260,10 @@ A selected provider without its variables stops startup, naming them.
 | --- | --- | --- | --- |
 | Cloudflare | `CLOUDFLARE_API_TOKEN` | `EXTERNAL_PROVIDER=cloudflare`, `CLOUDFLARE_TARGET_DOMAIN` | API token (not the global key; sent as `Bearer`) with **Zone:Read** and **DNS:Edit** on the zones to manage. Meshpost only sees zones the token can list. |
 | NetBird | `NETBIRD_API_TOKEN` | `INTERNAL_PROVIDER=netbird`, `NETBIRD_TARGET_IP` (IPv4 that peers use to reach Traefik), optional `NETBIRD_API_URL` for self-hosted | A token (sent as `Token <value>`) that can list DNS zones and create, update and delete their records. The code doesn't name a NetBird role, so point to NetBird's docs for which user or role grants that. |
-| Uptime Kuma | `KUMA_URL`, `KUMA_USERNAME`, `KUMA_PASSWORD` | `MONITOR_PROVIDER=kuma`, `KUMA_AUTO_ENABLE`, `KUMA_GLOBAL_STATUS_PAGE`, `KUMA_DEFAULT_*`, `KUMA_AUTOSETUP` | A Kuma login. Meshpost uses Kuma's Socket.io API as that user. With `KUMA_AUTOSETUP=true`, a never-set-up Kuma gets its first user from these. |
+| Uptime Kuma | `KUMA_URL`, `KUMA_USERNAME`, `KUMA_PASSWORD` | `MONITOR_PROVIDER=kuma`, `KUMA_AUTO_ENABLE`, `KUMA_GLOBAL_STATUS_PAGE`, `KUMA_GLOBAL_STATUS_PAGE_DOMAIN` (custom domain of that page, no `https://`), `KUMA_DEFAULT_*` (the defaults in the Kuma table, plus `KUMA_DEFAULT_MAX_REDIRECTS`: redirects a check follows, default `0`; no annotation overrides it), `KUMA_AUTOSETUP` | A Kuma login. Meshpost uses Kuma's Socket.io API as that user. With `KUMA_AUTOSETUP=true`, a never-set-up Kuma gets its first user from these. |
 | Gatus | `GATUS_BRIDGE_URL`, optional `GATUS_API_KEY` | `MONITOR_PROVIDER=gatus`, `GATUS_AUTO_ENABLE`, `GATUS_CLEANUP`, `GATUS_OWNER` | Needs gatus-api-bridge in front of Gatus (Gatus has no write API). The key is sent as `Authorization: Bearer <key>`. |
 
-Several instances sharing one zone, target or bridge need distinct `DNS_OWNER` / `GATUS_OWNER`. Several Docker hosts sharing one Kuma need the coordinator: `KUMA_COORDINATOR_MODE=server` on one, `KUMA_COORDINATOR_URL` on the others, and the same `KUMA_COORDINATOR_TOKEN` on all.
+Several instances sharing one zone, target or bridge need distinct `DNS_OWNER` / `GATUS_OWNER`. Several Docker hosts sharing one Kuma need the coordinator: `KUMA_COORDINATOR_MODE=server` on one (it listens on `KUMA_COORDINATOR_PORT`, default `8080`), `KUMA_COORDINATOR_URL` on the others, and the same `KUMA_COORDINATOR_TOKEN` on all.
 
 ## Style
 
