@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "meshpost",
+  "description": "Claude Code plugin for Meshpost: Traefik routes to DNS records and uptime monitors.",
+  "owner": {
+    "name": "StudioDrave",
+    "url": "https://github.com/studiodrave"
+  },
+  "plugins": [
+    {
+      "name": "meshpost",
+      "description": "An agent that adds Meshpost annotations to your routes and debugs DNS records or monitors that didn't appear. Read-only: it proposes diffs, never writes to your cluster.",
+      "source": "./plugin",
+      "category": "devops"
+    }
+  ]
+}

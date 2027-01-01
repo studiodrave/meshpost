@@ -55,3 +55,4 @@ go.work
 
 # Compiled
 bin
+__pycache__/

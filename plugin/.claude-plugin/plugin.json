@@ -1,0 +1,13 @@
+{
+  "name": "meshpost",
+  "version": "2.1.0",
+  "description": "An agent that adds Meshpost annotations to your routes and debugs DNS records or monitors that didn't appear. Read-only: it proposes diffs, never writes to your cluster.",
+  "author": {
+    "name": "StudioDrave",
+    "url": "https://github.com/studiodrave"
+  },
+  "homepage": "https://github.com/studiodrave/meshpost",
+  "repository": "https://github.com/studiodrave/meshpost",
+  "license": "GPL-3.0-only",
+  "keywords": ["traefik", "kubernetes", "dns", "cloudflare", "netbird", "uptime-kuma", "gatus"]
+}
