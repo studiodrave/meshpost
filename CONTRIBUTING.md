@@ -54,6 +54,12 @@ To develop locally, you will need:
 
 New DNS or monitoring providers follow [docs/adding-a-provider.md](docs/adding-a-provider.md): what the package must contain, the tests it needs (fake API, contract test, wiring test), and where to register it.
 
+### Keep the Claude Code agent up to date
+The plugin's agent (`plugin/agents/meshpost.md`) describes Meshpost's settings and behavior, for every 2.x version. Update it in the same pull request as the code:
+* **New environment variable or `mesh.*` label:** add it with `(since X.Y)`, the release it will ship in. CI fails if it is missing (`python3 plugin/test_agent.py`).
+* **Changed default, behavior or log message:** note both, e.g. "`60` (`30` before 2.2)". CI can't detect this.
+* **New major version:** move the version-specific facts into one file per major version, and keep the rules and tasks shared.
+
 ---
 
 ## 📝 Styleguides
