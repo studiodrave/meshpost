@@ -416,9 +416,9 @@ These follow the hierarchy (`mesh.routers.<router>.<key>` beats `mesh.<key>`) fo
 
 ## Upgrading to 2.1
 
-2.1 renames Traefik Mesh Companion to Meshpost and moves it to [studiodrave/meshpost](https://github.com/studiodrave/meshpost) (the old repository URL redirects). Nothing has to change on upgrade:
+2.1 renames Traefik Mesh Companion to Meshpost and moves it to [studiodrave/meshpost](https://github.com/studiodrave/meshpost). Change the image; nothing else has to change on upgrade:
 
-* **Image:** `ghcr.io/studiodrave/meshpost`. The old `ghcr.io/wolf-infra/traefik-mesh-companion` keeps receiving every release until 3.0, so switch when convenient. Images now include `arm64`, and a `:2` tag follows the latest 2.x.
+* **Image:** switch to `ghcr.io/studiodrave/meshpost`. The old `ghcr.io/wolf-infra/traefik-mesh-companion` gets no more releases and will be removed, so pulls from it will stop working. Images now include `arm64`, and a `:2` tag follows the latest 2.x.
 * **Records stay yours:** `DNS_OWNER` and `GATUS_OWNER` still default to `traefik-mesh-companion`, the value your existing records and endpoints carry. Labels (`mesh.*`) and environment variables are unchanged.
 * **Kubernetes:** the manifest keeps its namespace, Secret and RBAC names until 3.0; re-applying it only changes the image.
 * **Binary:** the image runs `/meshpost`. `/companion` still works until 3.0 for custom health checks that call it.
